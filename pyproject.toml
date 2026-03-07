@@ -1,0 +1,13 @@
+[project]
+name = "extract-oscar-forms"
+version = "0.1.0"
+description = "Extract specific medical forms from Oscar Pro BC as PDFs"
+requires-python = ">=3.11"
+dependencies = [
+    "playwright",
+    "pypdf",
+    "python-dotenv",
+]
+
+[project.scripts]
+extract-forms = "extract_forms:main"
