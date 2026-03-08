@@ -20,14 +20,13 @@ OSCAR_PASS = os.getenv("OSCAR_PASS", "")
 PROVIDER_NAME = os.getenv("PROVIDER_NAME", "")
 OUTPUT_DIR = Path(os.getenv("OUTPUT_DIR", "./output"))
 
-TARGET_FORMS = {"BC-AR 2007", "BC-AR 2020", "Rourke2009", "Rourke2017", "Rourke2020", "Growth Charts"}
+TARGET_FORMS = {"BC-AR 2007", "BC-AR 2020", "Rourke2009", "Rourke2017", "Growth Charts"}
 
 FORM_NAME_MAP = {
     "BC-AR 2007": "BCAR2007",
     "BC-AR 2020": "BCAR2020",
     "Rourke2009": "Rourke2009",
     "Rourke2017": "Rourke2017",
-    "Rourke2020": "Rourke2020",
     "Growth Charts": "GrowthCharts",
 }
 
@@ -190,7 +189,6 @@ JSP_TO_FORM = {
     "formbcar": "BC-AR 2007",  # older naming
     "formrourke2009": "Rourke2009",
     "formrourke2017": "Rourke2017",
-    "formrourke2020": "Rourke2020",
     "formGrowthChart": "Growth Charts",
 }
 
@@ -527,9 +525,9 @@ async def download_growth_charts(context: BrowserContext, page: Page, form: dict
 
 async def process_patient_forms(context: BrowserContext, page: Page,
                                 patient: dict, output_dir: Path,
-                                dry_run: bool) -> tuple[int, bool]:
+                                dry_run: bool) -> tuple[int, bool, set[str]]:
     """Process all target forms for a single patient.
-    Returns (pdfs_saved, had_forms)."""
+    Returns (pdfs_saved, had_forms, other_form_names)."""
     demo_no = patient["demographic_no"]
     identifier = patient.get("phn") or demo_no
     log.info("Processing forms for %s (demo_no=%s, id=%s)...", patient["name"], demo_no, identifier)
@@ -549,14 +547,14 @@ async def process_patient_forms(context: BrowserContext, page: Page,
 
     if not target_forms:
         log.info("  No target forms found.")
-        return 0, False
+        return 0, False, other_form_names
 
     log.info("  Found %d target forms: %s",
              len(target_forms),
              ", ".join(f"{f['matched_type']} ({f['date']})" for f in target_forms))
 
     if dry_run:
-        return 0, True
+        return 0, True, other_form_names
 
     existing_paths: set[str] = set()
     saved_count = 0
@@ -579,7 +577,7 @@ async def process_patient_forms(context: BrowserContext, page: Page,
                 if ok:
                     saved_count += 1
 
-            elif form_type in ("Rourke2009", "Rourke2017", "Rourke2020"):
+            elif form_type in ("Rourke2009", "Rourke2017"):
                 paths = await download_rourke(page, f, output_path, form_type)
                 saved_count += len(paths)
 
@@ -594,7 +592,7 @@ async def process_patient_forms(context: BrowserContext, page: Page,
         except Exception as e:
             log.error("  Error downloading %s for %s: %s", form_type, patient["name"], e)
 
-    return saved_count, True
+    return saved_count, True, other_form_names
 
 
 async def main():
@@ -662,6 +660,7 @@ async def main():
         total_pdfs = 0
         patients_with_forms = 0
         patients_scanned = 0
+        all_other_forms: set[str] = set()
 
         errors = []
         for pat in patients:
@@ -680,8 +679,9 @@ async def main():
                          pat["name"], pat["demographic_no"], phn or "N/A",
                          patients_with_forms, patients_scanned)
 
-                count, had_forms = await process_patient_forms(context, page, pat, OUTPUT_DIR, args.dry_run)
+                count, had_forms, other_forms = await process_patient_forms(context, page, pat, OUTPUT_DIR, args.dry_run)
                 total_pdfs += count
+                all_other_forms.update(other_forms)
                 if had_forms:
                     patients_with_forms += 1
             except Exception as e:
@@ -691,6 +691,10 @@ async def main():
 
         log.info("=== Done. %d PDFs saved to %s (scanned %d patients, %d had forms) ===",
                  total_pdfs, OUTPUT_DIR, patients_scanned, patients_with_forms)
+        if all_other_forms:
+            log.info("=== Non-target form types encountered (not downloaded): ===")
+            for name in sorted(all_other_forms):
+                log.info("  %s", name)
         if errors:
             log.warning("=== %d patients had errors and were skipped: ===", len(errors))
             for name, demo, err in errors:

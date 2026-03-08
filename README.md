@@ -10,7 +10,6 @@ Automates the tedious process of opening each patient's chart, navigating to eac
 - **BC-AR 2020** — Antenatal Record (all sections)
 - **Rourke2009** — Rourke Baby Record
 - **Rourke2017** — Rourke Baby Record (including Length/Weight and Head Circumference growth graphs)
-- **Rourke2020** — Rourke Baby Record
 - **Growth Charts** — Growth chart printout
 
 Only the most recent copy of each form type per patient is downloaded.
